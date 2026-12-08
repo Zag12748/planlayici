@@ -230,6 +230,11 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .big-btn{height:56px;border:none;border-radius:18px;background:var(--accent);color:#fff;font-size:18px;font-weight:800}
 .big-btn:disabled{opacity:.4}
 .link-btn{min-height:44px;border:none;background:transparent;color:var(--ink3);font-size:15px;font-weight:700}
+.sync-f{display:flex;flex-direction:column;gap:6px;padding:4px 12px 10px}
+.sync-f label{font-size:13px;font-weight:800;color:var(--ink3)}
+.sync-f input{height:48px;border:none;border-radius:14px;background:#fff;box-shadow:inset 0 0 0 1px #E6E0F0;padding:0 14px;font:inherit;font-size:16px;font-weight:600;color:var(--ink);outline:none;min-width:0}
+.sync-status{margin:0 12px 6px;font-size:14px;font-weight:700;color:var(--ink3)}
+.sync-status.err{color:#C0264B}.sync-status.ok{color:#1E9E4A}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 170px);transform:translateX(-50%) translateY(20px);background:var(--ink);color:#fff;padding:12px 18px;border-radius:16px;font-weight:700;font-size:14px;opacity:0;transition:all .25s;z-index:30;pointer-events:none;max-width:90%;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
@@ -376,7 +381,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 <div class="cfm" id="cfm" role="alertdialog" aria-modal="true">
   <div class="cfm-box">
     <p id="cfmMsg"></p>
-    <div class="cfm-btns"><button id="cfmNo" data-i="cancel"></button><button id="cfmYes" class="yes" data-i="yesDel"></button></div>
+    <div class="cfm-btns"><button id="cfmNo"></button><button id="cfmYes" class="yes"></button></div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -414,6 +419,10 @@ button{font-family:inherit;color:inherit;cursor:pointer}
       data: 'Veriler', backup: 'Yedek al', restore: 'Yedeği geri yükle', wipe: 'Tüm görevleri sil',
       wipeQ: 'Tüm görevler silinsin mi? Bu geri alınamaz.', delQ: 'Bu görev silinsin mi?',
       restored: 'Yedek geri yüklendi', badFile: 'Bu dosya okunamadı', saved: 'Yedek hazır',
+      sync: 'Senkronizasyon', syncHelp: 'Görevlerin GitHub\'daki gizli deponla senkronize olur. Böylece diğer cihazların ve Claude da aynı görevleri görür.',
+      token: 'GitHub erişim anahtarı', repo: 'Veri deposu', syncSave: 'Kaydet ve senkronize et', syncNow: 'Şimdi senkronize et', syncOff: 'Senkronizasyonu kapat',
+      syncOk: 'Senkronize edildi', syncLast: 'Son senkron', syncErr: 'Senkron hatası', syncAuth: 'Anahtar geçersiz ya da depoya erişimi yok', syncOffline: 'İnternet yok, sonra denenecek',
+      syncNone: 'Kapalı', tokenSaved: 'Kayıtlı ✓', firstQ: 'Bulutta zaten görevler var. Bu cihazdakiler ne olsun?', useCloud: 'Buluttakini kullan', mergeBoth: 'Birleştir',
       install: 'Ana ekrana ekle',
       installHelp: 'iPhone\'da Safari ile aç → alttaki Paylaş butonu → "Ana Ekrana Ekle". İkondan açınca tam ekran çalışır, internet olmadan da açılır.',
       dataHelp: 'Görevlerin sadece bu telefonda saklanır. Arada bir yedek almak iyi olur.',
@@ -438,6 +447,10 @@ button{font-family:inherit;color:inherit;cursor:pointer}
       data: 'Data', backup: 'Back up', restore: 'Restore backup', wipe: 'Delete all tasks',
       wipeQ: 'Delete all tasks? This cannot be undone.', delQ: 'Delete this task?',
       restored: 'Backup restored', badFile: 'Could not read this file', saved: 'Backup ready',
+      sync: 'Sync', syncHelp: 'Your tasks sync with your private GitHub repo, so your other devices and Claude see the same tasks.',
+      token: 'GitHub access token', repo: 'Data repository', syncSave: 'Save and sync', syncNow: 'Sync now', syncOff: 'Turn off sync',
+      syncOk: 'Synced', syncLast: 'Last sync', syncErr: 'Sync error', syncAuth: 'Token is invalid or has no access to the repo', syncOffline: 'Offline, will retry later',
+      syncNone: 'Off', tokenSaved: 'Saved ✓', firstQ: 'There are already tasks in the cloud. What should happen to the ones on this device?', useCloud: 'Use the cloud', mergeBoth: 'Merge',
       install: 'Add to Home Screen',
       installHelp: 'Open in Safari on iPhone → Share button → "Add to Home Screen". Opened from the icon it runs full screen and works offline.',
       dataHelp: 'Your tasks are stored only on this phone. Back up now and then.',
@@ -462,6 +475,10 @@ button{font-family:inherit;color:inherit;cursor:pointer}
       { id: uid(), title: 'Kitap oku', emoji: '📚', goal: 100 }
     ];
     if (!s.prog || typeof s.prog !== 'object') s.prog = {};
+    if (!s.progT || typeof s.progT !== 'object') s.progT = {};
+    if (!s.del || typeof s.del !== 'object') s.del = {};
+    if (!s.done || typeof s.done !== 'object') s.done = {};
+    for (const k in s.done) for (const id in s.done[k]) if (s.done[k][id] === true) s.done[k][id] = 1;
     return s;
   }
   function load() {
@@ -483,8 +500,11 @@ button{font-family:inherit;color:inherit;cursor:pointer}
       ]
     });
   }
+  const SYNC_KEY = 'planlayici.sync', SYNC_FILE = 'data.json', DEFAULT_REPO = 'Zag12748/planlayici-veri';
+  let SY = {}; try { SY = JSON.parse(localStorage.getItem(SYNC_KEY)) || {}; } catch (e) {}
+  function saveSY() { try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY)); } catch (e) {} }
   let S = load();
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function save(fromSync) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (!fromSync) scheduleSync(); }
 
   let sel = new Date(); sel = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate());
   let tab = 'today';
@@ -501,7 +521,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
       .filter((x) => (x.repeat && x.repeat.length ? (x.repeat.includes(w) && k >= x.date) : x.date === k) && (!slot || x.slot === slot))
       .sort(bySlotTime);
   }
-  const isDone = (d, id) => !!(S.done[key(d)] && S.done[key(d)][id]);
+  const isDone = (d, id) => !!(S.done[key(d)] && S.done[key(d)][id] > 0);
   const slotState = (d, s) => { const l = tasksFor(d, s); return { n: l.length, done: l.filter((x) => isDone(d, x.id)).length }; };
   // first slot that has unfinished tasks; 'finished' if all done; 'empty' if no tasks at all
   function autoSlot(d) {
@@ -512,9 +532,9 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   function shownSlot() { return viewSlot || autoSlot(sel); }
   const progOf = (d, id) => (S.prog[key(d)] || {})[id] || 0;
   function setProg(d, id, v) {
-    const k = key(d); S.prog[k] = S.prog[k] || {};
-    if (v > 0) S.prog[k][id] = Math.round(v * 100) / 100; else delete S.prog[k][id];
-    if (!Object.keys(S.prog[k]).length) delete S.prog[k];
+    const k = key(d); S.prog[k] = S.prog[k] || {}; S.progT[k] = S.progT[k] || {};
+    S.prog[k][id] = v > 0 ? Math.round(v * 100) / 100 : 0;
+    S.progT[k][id] = Date.now();
     save();
   }
   const trkState = (d) => ({ n: S.trackers.length, full: S.trackers.filter((x) => progOf(d, x.id) >= x.goal).length, started: S.trackers.filter((x) => progOf(d, x.id) > 0).length });
@@ -529,8 +549,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   function toggleDone(d, id) {
     const k = key(d);
     S.done[k] = S.done[k] || {};
-    if (S.done[k][id]) delete S.done[k][id]; else S.done[k][id] = true;
-    if (!Object.keys(S.done[k]).length) delete S.done[k];
+    S.done[k][id] = S.done[k][id] > 0 ? -Date.now() : Date.now();
     save();
     if (navigator.vibrate) navigator.vibrate(10);
   }
@@ -677,7 +696,14 @@ button{font-family:inherit;color:inherit;cursor:pointer}
       '<button class="row-btn" id="backupBtn"><span class="emo" style="font-size:22px">💾</span>' + t('backup') + '</button>' +
       '<button class="row-btn" id="restoreBtn"><span class="emo" style="font-size:22px">📥</span>' + t('restore') + '</button>' +
       '<button class="row-btn danger" id="wipeBtn"><span class="emo" style="font-size:22px">🗑️</span>' + t('wipe') + '</button></div>' +
+      '<div class="group"><h2>' + t('sync') + '</h2><div class="help">' + t('syncHelp') + '</div>' +
+      '<div class="sync-f"><label for="syncToken">' + t('token') + '</label><input id="syncToken" type="password" autocomplete="off" spellcheck="false" placeholder="' + esc(SY.token ? t('tokenSaved') : 'github_pat_…') + '"></div>' +
+      '<div class="sync-f"><label for="syncRepo">' + t('repo') + '</label><input id="syncRepo" type="text" autocomplete="off" spellcheck="false" value="' + esc(SY.repo || DEFAULT_REPO) + '"></div>' +
+      '<div class="sync-status" id="syncStatus"></div>' +
+      '<button class="row-btn" id="syncSaveBtn"><span class="emo" style="font-size:22px">🔗</span>' + t('syncSave') + '</button>' +
+      (SY.token ? '<button class="row-btn" id="syncNowBtn"><span class="emo" style="font-size:22px">🔄</span>' + t('syncNow') + '</button><button class="row-btn danger" id="syncOffBtn"><span class="emo" style="font-size:22px">⛔</span>' + t('syncOff') + '</button>' : '') + '</div>' +
       '<div class="group"><h2>' + t('install') + '</h2><div class="help">' + t('installHelp') + '</div></div></div>';
+    paintSyncStatus();
   }
 
   function render() {
@@ -731,7 +757,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   function saveDraft() {
     const title = $('fTitle').value.trim();
     if (!title) return;
-    const x = { id: draft.id || uid(), title, emoji: draft.emoji, color: draft.color, slot: draft.slot, time: draft.time, repeat: draft.repeat.sort((a, b) => a - b), date: draft.date };
+    const x = { id: draft.id || uid(), title, emoji: draft.emoji, color: draft.color, slot: draft.slot, time: draft.time, repeat: draft.repeat.sort((a, b) => a - b), date: draft.date, u: Date.now() };
     const i = S.tasks.findIndex((y) => y.id === x.id);
     if (i >= 0) S.tasks[i] = x; else S.tasks.push(x);
     save();
@@ -783,9 +809,12 @@ button{font-family:inherit;color:inherit;cursor:pointer}
     if (lg) { S.lang = lg.dataset.lang; save(); render(); return; }
     const tb = e.target.closest('[data-tab]');
     if (tb) { tab = tb.dataset.tab; if (tab === 'today') viewSlot = null; render(); return; }
+    if (e.target.closest('#syncSaveBtn')) { const tk = $('syncToken').value.trim(), rp = $('syncRepo').value.trim() || DEFAULT_REPO; if (tk) SY.token = tk; SY.repo = rp; saveSY(); renderSettings(); syncNow(true); return; }
+    if (e.target.closest('#syncNowBtn')) { syncNow(true); return; }
+    if (e.target.closest('#syncOffBtn')) { SY = {}; saveSY(); renderSettings(); return; }
     if (e.target.closest('#backupBtn')) return backup();
     if (e.target.closest('#restoreBtn')) return $('importFile').click();
-    if (e.target.closest('#wipeBtn')) { ask(t('wipeQ'), () => { S.tasks = []; S.done = {}; S.prog = {}; save(); render(); }); return; }
+    if (e.target.closest('#wipeBtn')) { ask(t('wipeQ'), () => { const now = Date.now(); S.tasks.forEach((x) => { S.del[x.id] = now; }); S.tasks = []; for (const k in S.done) for (const id in S.done[k]) S.done[k][id] = -now; for (const k in S.prog) for (const id in S.prog[k]) { S.prog[k][id] = 0; (S.progT[k] = S.progT[k] || {})[id] = now; } save(); render(); }); return; }
   });
   $('fab').onclick = () => { if (tab === 'today' && shownSlot() === 'all') openTrk(null); else openSheet(null); };
 
@@ -842,12 +871,12 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   $('trkSave').onclick = () => {
     const title = $('trkName').value.trim(), goal = parseNum($('trkGoal').value);
     if (!title || !(goal > 0)) return;
-    const x = { id: tdraft.id || uid(), title, emoji: tdraft.emoji, goal };
+    const x = { id: tdraft.id || uid(), title, emoji: tdraft.emoji, goal, u: Date.now() };
     const i = S.trackers.findIndex((y) => y.id === x.id);
     if (i >= 0) S.trackers[i] = x; else S.trackers.push(x);
     save(); viewSlot = 'all'; closeTrk(); render();
   };
-  $('trkDel').onclick = () => { const id = tdraft.id; ask(t('delActQ'), () => { S.trackers = S.trackers.filter((x) => x.id !== id); save(); closeTrk(); render(); }); };
+  $('trkDel').onclick = () => { const id = tdraft.id; ask(t('delActQ'), () => { S.trackers = S.trackers.filter((x) => x.id !== id); S.del[id] = Date.now(); save(); closeTrk(); render(); }); };
   $('cancelBtn').onclick = closeSheet;
   $('backdrop').addEventListener('click', (e) => { if (e.target === $('backdrop')) closeSheet(); });
   $('saveBtn').onclick = saveDraft;
@@ -866,12 +895,129 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   $('emojis').addEventListener('click', (e) => { const b = e.target.closest('[data-e]'); if (b) { draft.emoji = b.dataset.e; $('customEmo').value = ''; paintSheet(); } });
   $('customEmo').addEventListener('input', () => { const g = firstGrapheme($('customEmo').value); if (g) { draft.emoji = g; $('pvEmo').textContent = g; document.querySelectorAll('#emojis .on').forEach((b) => b.classList.remove('on')); } });
   $('repeat').addEventListener('click', (e) => { const b = e.target.closest('[data-r]'); if (!b) return; const i = +b.dataset.r; draft.repeat = draft.repeat.includes(i) ? draft.repeat.filter((r) => r !== i) : [...draft.repeat, i]; paintSheet(); });
-  $('delBtn').onclick = () => { const id = draft.id; ask(t('delQ'), () => { S.tasks = S.tasks.filter((x) => x.id !== id); save(); closeSheet(); render(); }); };
+  $('delBtn').onclick = () => { const id = draft.id; ask(t('delQ'), () => { S.tasks = S.tasks.filter((x) => x.id !== id); S.del[id] = Date.now(); save(); closeSheet(); render(); }); };
 
-  let onYes = null;
-  function ask(msg, yes) { $('cfmMsg').textContent = msg; onYes = yes; $('cfm').classList.add('open'); }
-  $('cfmNo').onclick = () => { $('cfm').classList.remove('open'); onYes = null; };
-  $('cfmYes').onclick = () => { $('cfm').classList.remove('open'); const f = onYes; onYes = null; if (f) f(); };
+  let onYes = null, onNo = null;
+  function ask(msg, yes) { $('cfmMsg').textContent = msg; $('cfmYes').textContent = t('yesDel'); $('cfmNo').textContent = t('cancel'); onYes = yes; onNo = null; $('cfm').classList.add('open'); }
+  $('cfmNo').onclick = () => { $('cfm').classList.remove('open'); const f = onNo; onYes = null; onNo = null; if (f) f(); };
+  $('cfmYes').onclick = () => { $('cfm').classList.remove('open'); const f = onYes; onYes = null; onNo = null; if (f) f(); };
+
+  // ---------- GitHub sync ----------
+  function mergeState(L, Rm) {
+    const out = { ...L };
+    const del = { ...(Rm.del || {}) };
+    for (const id in (L.del || {})) del[id] = Math.max(del[id] || 0, L.del[id]);
+    const mergeList = (a, b) => {
+      const m = new Map();
+      [...(b || []), ...(a || [])].forEach((x) => { const o = m.get(x.id); if (!o || (x.u || 0) > (o.u || 0)) m.set(x.id, x); });
+      return [...m.values()].filter((x) => !(del[x.id] && del[x.id] >= (x.u || 0)));
+    };
+    out.tasks = mergeList(L.tasks, Rm.tasks);
+    out.trackers = mergeList(L.trackers, Rm.trackers);
+    out.del = del;
+    const done = {};
+    [Rm.done || {}, L.done || {}].forEach((src) => { for (const k in src) for (const id in src[k]) {
+      let v = src[k][id]; if (v === true) v = 1; if (typeof v !== 'number') continue;
+      done[k] = done[k] || {}; const o = done[k][id];
+      if (o === undefined || Math.abs(v) > Math.abs(o)) done[k][id] = v;
+    } });
+    out.done = done;
+    const prog = {}, progT = {};
+    [[Rm.prog || {}, Rm.progT || {}], [L.prog || {}, L.progT || {}]].forEach(([pv, pt]) => { for (const k in pv) for (const id in pv[k]) {
+      const tt = (pt[k] && pt[k][id]) || 0;
+      prog[k] = prog[k] || {}; progT[k] = progT[k] || {};
+      if (prog[k][id] === undefined || tt >= progT[k][id]) { prog[k][id] = pv[k][id]; progT[k][id] = tt; }
+    } });
+    out.prog = prog; out.progT = progT;
+    return fixTrackers(out);
+  }
+  const syncPayload = (st) => JSON.stringify({ v: 1, tasks: st.tasks, trackers: st.trackers, done: st.done, prog: st.prog, progT: st.progT, del: st.del }, null, 1);
+  const b64enc = (str) => { const b = new TextEncoder().encode(str); let s2 = ''; for (let i = 0; i < b.length; i += 0x8000) s2 += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s2); };
+  const b64dec = (b) => new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g, '')), (c) => c.charCodeAt(0)));
+  function ghHeaders() { return { Authorization: 'Bearer ' + SY.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }; }
+  const fileUrl = () => 'https://api.github.com/repos/' + SY.repo + '/contents/' + SYNC_FILE;
+  async function ghGet() {
+    const r = await fetch(fileUrl() + '?ref=main&t=' + Date.now(), { headers: ghHeaders(), cache: 'no-store' });
+    if (r.status === 404) {
+      const rr = await fetch('https://api.github.com/repos/' + SY.repo, { headers: ghHeaders(), cache: 'no-store' });
+      if (!rr.ok) throw { auth: true };
+      return null;
+    }
+    if (r.status === 401 || r.status === 403) throw { auth: true };
+    if (!r.ok) throw { status: r.status };
+    const j = await r.json();
+    return { sha: j.sha, data: JSON.parse(b64dec(j.content)) };
+  }
+  async function ghPut(text, sha) {
+    const body = { message: 'Planlayıcı senkron ' + new Date().toISOString(), content: b64enc(text), branch: 'main' };
+    if (sha) body.sha = sha;
+    const r = await fetch(fileUrl(), { method: 'PUT', headers: { ...ghHeaders(), 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (r.status === 409 || r.status === 422) throw { conflict: true };
+    if (r.status === 401 || r.status === 403) throw { auth: true };
+    if (!r.ok) throw { status: r.status };
+    return (await r.json()).content.sha;
+  }
+  let syncing = false, syncAgain = false, syncTimer = null, syncState = { kind: '', at: SY.lastAt || 0 };
+  function scheduleSync() { if (!SY.token) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 1500); }
+  function paintSyncStatus() {
+    const el = $('syncStatus'); if (!el) return;
+    el.className = 'sync-status';
+    if (!SY.token) { el.textContent = t('sync') + ': ' + t('syncNone'); return; }
+    if (syncState.kind === 'busy') { el.textContent = '⏳ …'; return; }
+    if (syncState.kind === 'auth') { el.className += ' err'; el.textContent = '⚠️ ' + t('syncAuth'); return; }
+    if (syncState.kind === 'offline') { el.className += ' err'; el.textContent = '📴 ' + t('syncOffline'); return; }
+    if (syncState.kind === 'err') { el.className += ' err'; el.textContent = '⚠️ ' + t('syncErr'); return; }
+    const at = syncState.at || SY.lastAt;
+    el.className += ' ok';
+    el.textContent = at ? '✅ ' + t('syncLast') + ': ' + new Date(at).toLocaleString(lang() === 'tr' ? 'tr-TR' : 'en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  }
+  function chooseFirst() {
+    return new Promise((res) => {
+      $('cfmMsg').textContent = t('firstQ');
+      $('cfmYes').textContent = t('useCloud'); $('cfmNo').textContent = t('mergeBoth');
+      onYes = () => res('cloud'); onNo = () => res('merge');
+      $('cfm').classList.add('open');
+    });
+  }
+  async function syncNow(manual) {
+    if (!SY.token || !SY.repo) return;
+    if (syncing) { syncAgain = true; return; }
+    if (!navigator.onLine) { syncState.kind = 'offline'; paintSyncStatus(); return; }
+    syncing = true; syncState.kind = 'busy'; paintSyncStatus();
+    try {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const remote = await ghGet();
+        let next = S;
+        if (remote) {
+          if (!SY.synced) {
+            const choice = await chooseFirst();
+            next = choice === 'cloud' ? fixTrackers({ ...remote.data, lang: S.lang }) : mergeState(S, remote.data);
+          } else next = mergeState(S, remote.data);
+        }
+        next.lang = S.lang;
+        const text = syncPayload(next);
+        const before = syncPayload(S);
+        S = next; save(true);
+        if (before !== text && tab !== 'settings') render();
+        try {
+          if (!remote || syncPayload(fixTrackers({ ...remote.data })) !== text) await ghPut(text, remote && remote.sha);
+          break;
+        } catch (e) { if (e && e.conflict && attempt < 2) continue; throw e; }
+      }
+      SY.synced = true; SY.lastAt = Date.now(); saveSY();
+      syncState = { kind: 'ok', at: SY.lastAt };
+      if (manual) toast(t('syncOk'));
+    } catch (e) {
+      syncState.kind = e && e.auth ? 'auth' : (navigator.onLine ? 'err' : 'offline');
+      if (manual) toast(syncState.kind === 'auth' ? t('syncAuth') : t('syncErr'));
+    } finally {
+      syncing = false; paintSyncStatus();
+      if (tab !== 'settings') render();
+      if (syncAgain) { syncAgain = false; scheduleSync(); }
+    }
+  }
+  window.addEventListener('online', () => scheduleSync());
+  setInterval(() => { if (!document.hidden) syncNow(false); }, 120000);
 
   async function backup() {
     const name = 'planlayici-yedek-' + key(new Date()) + '.json';
@@ -888,7 +1034,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
     try {
       const d = JSON.parse(await f.text()); if (!Array.isArray(d.tasks)) throw 0;
       d.tasks.forEach((x) => { if (!SLOTS.includes(x.slot)) x.slot = guessSlot(x.time); });
-      S = fixTrackers({ lang: d.lang || 'auto', done: d.done || {}, tasks: d.tasks, trackers: d.trackers, prog: d.prog }); save(); viewSlot = null; render(); toast(t('restored'));
+      S = fixTrackers({ lang: d.lang || 'auto', done: d.done || {}, tasks: d.tasks.map((x) => ({ ...x, u: Date.now() })), trackers: (d.trackers || []).map((x) => ({ ...x, u: Date.now() })), prog: d.prog, progT: d.progT, del: d.del }); save(); viewSlot = null; render(); toast(t('restored'));
     } catch (e) { toast(t('badFile')); }
     $('importFile').value = '';
   });
@@ -899,9 +1045,11 @@ button{font-family:inherit;color:inherit;cursor:pointer}
     if (document.hidden) return;
     if (key(new Date()) !== lastDay) { const old = lastDay; lastDay = key(new Date()); if (key(sel) === old) { sel = parse(lastDay); viewSlot = null; } }
     render();
+    syncNow(false);
   });
 
   render();
+  syncNow(false);
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>

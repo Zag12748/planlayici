@@ -767,15 +767,15 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 
   // ---------- events ----------
   $('week').addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (!b) return; sel = parse(b.dataset.d); viewSlot = null; if (tab === 'week') tab = 'today'; render(); });
-  $('prevWeek').onclick = () => { sel = addDays(sel, -7); viewSlot = null; render(); };
-  $('nextWeek').onclick = () => { sel = addDays(sel, 7); viewSlot = null; render(); };
+  $('prevWeek').onclick = () => { sel = weekStart(addDays(sel, -7)); viewSlot = null; render(); };
+  $('nextWeek').onclick = () => { sel = weekStart(addDays(sel, 7)); viewSlot = null; render(); };
   $('todayBtn').onclick = () => { const n = new Date(); sel = new Date(n.getFullYear(), n.getMonth(), n.getDate()); viewSlot = null; render(); };
   let tx = null, ty = null;
   $('strip').addEventListener('touchstart', (e) => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; }, { passive: true });
   $('strip').addEventListener('touchend', (e) => {
     if (tx === null) return;
     const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; tx = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { sel = addDays(sel, dx < 0 ? 7 : -7); viewSlot = null; render(); }
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { sel = weekStart(addDays(sel, dx < 0 ? 7 : -7)); viewSlot = null; render(); }
   });
 
   let advanceTimer = null;

@@ -81,6 +81,15 @@ button{font-family:inherit;color:inherit;cursor:pointer}
 .day.sel .n{font-weight:800;color:var(--s-ink)}
 .day.sel .c{background:#fff;border-color:#fff;color:#1E1B2E}
 .day .dot{position:absolute;bottom:-7px;width:5px;height:5px;border-radius:50%;background:var(--tab-on);opacity:.8}
+.day.st-ok{background:rgba(34,180,85,.22)}
+.day.st-part{background:rgba(229,56,59,.2)}
+.day.st-ok .n{color:#178A3F;font-weight:800}
+.day.st-part .n{color:#C42A2D;font-weight:800}
+#app.th-night .day.st-ok .n{color:#7CE3A0}
+#app.th-night .day.st-part .n{color:#FF8A8C}
+.day.st-ok .c,.day.st-ok.sel .c{background:#22B455;border-color:#22B455;color:#fff}
+.day.st-part .c,.day.st-part.sel .c{background:#E5383B;border-color:#E5383B;color:#fff}
+.day.st-ok.sel .c,.day.st-part.sel .c{box-shadow:0 0 0 3px #fff}
 .handle{width:36px;height:4px;border-radius:2px;background:var(--d-ring);align-self:center}
 
 /* ---------- views ---------- */
@@ -594,6 +603,14 @@ button{font-family:inherit;color:inherit;cursor:pointer}
     const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = THEME_COLOR[th];
   }
 
+  // whole day: tasks + "Bütün gün" goals. '' = not started, st-part = half done, st-ok = all done
+  function dayState(d, list) {
+    const ts = trkState(d), total = list.length + ts.n;
+    if (!total) return '';
+    const done = list.filter((x) => isDone(d, x.id)).length + ts.full;
+    if (done === total) return 'st-ok';
+    return (done > 0 || ts.started > 0) ? 'st-part' : '';
+  }
   function renderStrip() {
     const ws = weekStart(sel), today = key(new Date()), L = I18N[lang()], end = addDays(ws, 6);
     $('monthLabel').textContent = ws.getMonth() === end.getMonth()
@@ -602,8 +619,9 @@ button{font-family:inherit;color:inherit;cursor:pointer}
     let h = '';
     for (let i = 0; i < 7; i++) {
       const d = addDays(ws, i), k = key(d), list = tasksFor(d);
-      const has = list.length && !list.every((x) => isDone(d, x.id));
-      const cls = ['day', k === key(sel) ? 'sel' : '', k === today ? 'is-today' : ''].join(' ');
+      const st = dayState(d, list);
+      const has = st === '' && list.length > 0;
+      const cls = ['day', k === key(sel) ? 'sel' : '', k === today ? 'is-today' : '', st].join(' ');
       h += '<button class="' + cls + '" data-d="' + k + '" aria-label="' + L.daysLong[i] + ' ' + d.getDate() + '"><span class="n">' + L.days[i] + '</span><span class="c">' + d.getDate() + (has && k !== key(sel) ? '<i class="dot"></i>' : '') + '</span></button>';
     }
     $('week').innerHTML = h;

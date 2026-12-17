@@ -1045,15 +1045,15 @@ button{font-family:inherit;color:inherit;cursor:pointer}
   // ---------- widget copy (secret gist, read by the Home Screen widget without a token) ----------
   // Widget'a giden ad tek satıra sığsın: sığmayan kelimeler atılır, nokta konmaz.
   // Birim: küçük harf 1, büyük harf ve rakam 1.17, boşluk 0.5, emoji 2.2.
-  const WG_MAX = 18;
-  function widgetTitle(s) {
+  const WG_MAX = 18, WG_SMALL = 13.5; // küçük widget'ta emoji yanında daha az yer var
+  function widgetTitle(s, max = WG_MAX) {
     s = String(s || '').replace(/\s+/g, ' ').trim();
     const unit = (c) => /\p{Extended_Pictographic}/u.test(c) ? 2.2 : /[A-ZÇĞİÖŞÜ0-9]/.test(c) ? 1.17 : c === ' ' ? 0.5 : 1;
     const len = (x) => Array.from(x).reduce((a, c) => a + unit(c), 0);
-    if (len(s) <= WG_MAX) return s;
+    if (len(s) <= max) return s;
     let out = '';
-    for (const w of s.split(' ')) { const n = out ? out + ' ' + w : w; if (len(n) > WG_MAX) break; out = n; }
-    if (!out) for (const c of Array.from(s)) { if (len(out + c) > WG_MAX) break; out += c; }
+    for (const w of s.split(' ')) { const n = out ? out + ' ' + w : w; if (len(n) > max) break; out = n; }
+    if (!out) for (const c of Array.from(s)) { if (len(out + c) > max) break; out += c; }
     return out.replace(/[\s:;,.\-–—·/(]+$/u, '') || out;
   }
   function widgetPayload() {
@@ -1063,7 +1063,7 @@ button{font-family:inherit;color:inherit;cursor:pointer}
       const ids = Object.keys(src).filter((id) => src[id] > 0);
       if (ids.length) done[k] = ids;
     }
-    return JSON.stringify({ v: 1, tasks: S.tasks.map((x) => ({ id: x.id, title: widgetTitle(x.title), emoji: x.emoji, slot: x.slot, time: x.time || null, repeat: x.repeat || [], date: x.date })), done });
+    return JSON.stringify({ v: 1, tasks: S.tasks.map((x) => ({ id: x.id, title: widgetTitle(x.title), s: widgetTitle(x.title, WG_SMALL), emoji: x.emoji, slot: x.slot, time: x.time || null, repeat: x.repeat || [], date: x.date })), done });
   }
   async function pushWidget() {
     try {
